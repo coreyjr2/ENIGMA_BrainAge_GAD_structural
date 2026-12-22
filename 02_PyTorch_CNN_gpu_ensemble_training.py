@@ -31,14 +31,11 @@ from torch.utils.data import TensorDataset, DataLoader
 import torch.nn.functional as F
 from torch.optim.lr_scheduler import StepLR
 from torchvision import transforms
-
 from tensorboardX import SummaryWriter
 
 # load the model from the other script
 sys.path.append('/path/to/project/CNN_Models/')
 from PyTorch_CNN_model import Brain3DCNN
-
-# from medcam import medcam
 
 ###############################
 #### Set initial variables ####
@@ -84,16 +81,12 @@ num_models = args.num_models
 
 # Set the model name
 model_name =f'PyTorch_CNN_gpu_{data_source}_{run_id}'
-
-# Disable the inbuilt cudnn auto-tuner that finds the best algorithm to use for your hardware.
 torch.backends.cudnn.benchmark = False
-# Certain operations in Cudnn are not deterministic, and this line will force them to behave!
 torch.backends.cudnn.deterministic = True
 
 #For summarizing
 log_directory = '/path/to/project/logs'
 writer = SummaryWriter(log_dir = log_directory)
-
 
 ##########################
 #### Define functions ####
@@ -144,12 +137,7 @@ train_data = np.transpose(train_data, (0, 4, 1, 2, 3))
 
 if data_source == 'Under25':
     print("Selecting only subects under 25...")
-    
-
-    # Apply the same filtering to the NumPy array
     train_data = train_data[train_covariates['Age'] < 25]
-    
-    # Filter the DataFrame based on the condition "Age" < 25
     train_covariates = train_covariates[train_covariates['Age'] < 25]
 
 
@@ -167,11 +155,8 @@ if data_normalized == True:
     for img_type in range(X_train.shape[1]):
         for sub_idx in range(X_train.shape[0]):
             sub_img = X_train[sub_idx, img_type, :, :, :]
-    
-        # Calculate mean and standard deviation for the subject's images
             mean = np.mean(sub_img)
             std = np.std(sub_img)
-    
             sub_img -= mean
             sub_img /= std
     print('After Z score norm:')
@@ -220,12 +205,9 @@ val_mse_list = []
 
 # Train N different models
 for model_index in range(num_models):
-    # Set different random seed or modify architecture/hyperparameters for each model
-    # torch.manual_seed(model_index + 1)  # Example: Set a different random seed for each model  
     print('- - - - - - - - -', flush=True)
     print(f'Training model {model_index + 1}', flush=True)
     print('- - - - - - - - -', flush=True)
-    
     
     X_train, X_valid, y_train, y_valid = train_test_split(train_data, train_covariates['Age'], train_size=.9, shuffle=True) 
     
@@ -237,7 +219,6 @@ for model_index in range(num_models):
     
     # use pytorch dataloaders
     train_dataset = TensorDataset(X_train, y_train)
-    
     
     if data_augmented == True:
         print('Augmenting data...', flush=True)
@@ -265,7 +246,6 @@ for model_index in range(num_models):
     else:    
         train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2, pin_memory=True, drop_last=True)
       
-    
     valid_dataset = TensorDataset(X_valid, y_valid)
     valid_loader = DataLoader(valid_dataset, batch_size=batch_size, num_workers=2, pin_memory=True, drop_last=True)
               
@@ -273,7 +253,7 @@ for model_index in range(num_models):
     # Initialize the model and optimizer
     model = Brain3DCNN(input_shape=input_shape, output_type='continuous')
     model = model.to(device)
-    model.train()  # Set the model to training mode
+    model.train()  
     if optimizer_name == 'Adam':    
         optimizer = torch.optim.Adam(model.parameters(), lr)
     if schedule == True:
@@ -325,12 +305,10 @@ for model_index in range(num_models):
             total_loss += device_loss
             device_mse = sum(device_mse)
             total_mse += device_mse        
-            #total SSE 
+           
             
             # Backward pass
             loss.backward()
-    
-            # test to delete unneeded things?
             del batch_inputs, batch_labels, device_losses, device_mse, inputs, labels, outputs   
     
             # Clip gradients to the specified maximum norm
@@ -348,7 +326,7 @@ for model_index in range(num_models):
         epoch_end = datetime.datetime.now() - epoch_start
         
         # Validation phase for the ensemble
-        model.eval()  # Set the model to evaluation mode
+        model.eval() 
         
         # List to store predictions from each model in the ensemble
         model_predictions = []
@@ -381,14 +359,6 @@ for model_index in range(num_models):
              
     # Add the trained model to the list
     trained_models.append(model)
-    
-    # Aggregate the predictions from all models in the ensemble
-    # ensemble_predictions = torch.stack(model_predictions)
-    # final_ensemble_prediction = torch.mean(ensemble_predictions, dim=0)  # You can use mean for regression tasks
-    
-    # # Calculate metrics for the ensemble prediction
-    # final_val_loss = criterion(final_ensemble_prediction, val_batch_labels).item()
-    # final_val_mse = F.mse_loss(final_ensemble_prediction, val_batch_labels).item()
             
     # Summary metrics for the models
     train_mae_list.append(train_avg_loss)
@@ -402,7 +372,7 @@ ensemble_val_mae = np.mean(val_mae_list)
 ensemble_val_mse = np.mean(val_mse_list)
 
 
-# Print the results for the ensemble (you can also add test phase here)
+# Print the results for the ensemble
 print('- - - - - - - - - - - - - - - - - - - - - - - -', flush=True)
 print('Model training finished!', flush=True)
 end_time = datetime.datetime.now()
@@ -419,11 +389,8 @@ train_result_df = pd.DataFrame({'train_mae': train_mae_list,
                                 'val_mae': val_mae_list,
                                 'val_mse': val_mse_list})
                
-# Save the DataFrame to a file (e.g., CSV)
+
 train_result_df.to_csv(f'/path/to/project/lists/derivatives/model_performance/train_performance_{run_id}.csv' , index=False)
-
-
-# Clear some space after
 model = model.to(torch.device('cpu'))
 torch.cuda.empty_cache()
 

@@ -76,9 +76,7 @@ if torch.cuda.is_available():
 else:
     print('Using CPU for testing.')
 
-# Disable the inbuilt cudnn auto-tuner that finds the best algorithm to use for your hardware.
 torch.backends.cudnn.benchmark = False
-# Certain operations in Cudnn are not deterministic, and this line will force them to behave!
 torch.backends.cudnn.deterministic = True
 
 ##########################
@@ -110,11 +108,7 @@ X_test = np.load('/path/to/project/test_array_fp32.npy')
 
 if data_source == 'Under25':
     print("Selecting only subects under 25...")
-
-    # Apply the same filtering to the NumPy array
     X_test = X_test[test_covariates['Age'] < 25]
-    
-    # Filter the DataFrame based on the condition "Age" < 25
     test_covariates = test_covariates[test_covariates['Age'] < 25]
     test_covariates.reset_index(drop=True, inplace=True)
 
@@ -135,29 +129,16 @@ print('Testing data loaded.')
 #######################
 
 trained_models = []
-for i in range(num_models):
-    # Load the model from the checkpoint file   
+for i in range(num_models): 
     model = Brain3DCNN(input_shape=input_shape, output_type='continuous')
     model.load_state_dict(torch.load(f'/path/to/project/models/{model_name}_{i}_model.pth'))  
-    # Append the loaded model to the list
-    # # Check the state dictionary
-    # state_dict = model.state_dict()
-    # if not state_dict:
-    #     print("The model's state dictionary is empty.")
-    # else:
-    #     print("Model weights are loaded successfully.")
     trained_models.append(model)
 
 print("Model testing...")
-criterion = nn.L1Loss()  # For continuous output_type
+criterion = nn.L1Loss() 
 mse_criterion = nn.MSELoss()
 criterion = criterion.to(device)
 mse_criterion = mse_criterion.to(device)
-
-# Evaluate on the test set
-
-# Inject model with M3d-CAM
-# model = medcam.inject(model, output_dir="data/ENIGMA/BrainAge/lists/derivatives/attention_maps/", save_maps=True)
 
 # Initialize lists to store predicted values
 ensemble_predictions = []
@@ -190,35 +171,30 @@ for model_index, model in enumerate(trained_models):
     
     # Initialize the model
     model.to(device)
-    model.zero_grad()  # Reset model gradients
-    model.eval()  # Set the model to evaluation mode
+    model.zero_grad() 
+    model.eval()  
     
     # Initialize variables to store predictions for the current model
     model_predictions = []
     hc_model_predictions = []
     dx_model_predictions = []
     
-    # Create a progress bar using tqdm
     progress_bar = tqdm(enumerate(test_loader), total=total_batches, desc=f"Testing Model {model_index + 1}", leave=False)
     
     with torch.no_grad():
         for batch_idx, (batch_inputs, batch_labels) in progress_bar:
             inputs = batch_inputs.to(device)
             labels = batch_labels.to(device)
-            
-            # Calculate the age for that subject using the current model
             outputs = model(inputs)
-            
-            # Store the predicted age for the current model
             model_predictions.extend(outputs.cpu().numpy())
             
-            # Compute the loss and MSE for the batch using the current model
+            # compute the loss and MSE for batch using current model
             loss = criterion(outputs, labels)
             mse = F.mse_loss(outputs, labels)
             model_loss += loss.item() * inputs.size(0)
             model_mse += mse.item() * inputs.size(0)
     
-            # Separate loss calculation for each sample
+            # separate loss calculation for each sample
             if test_covariates.loc[batch_idx, 'Dx'] == 0:
                 hc_loss = criterion(outputs, labels)
                 hc_mse = F.mse_loss(outputs, labels)
@@ -231,8 +207,6 @@ for model_index, model in enumerate(trained_models):
                 dx_model_loss += dx_loss.item() * inputs.size(0)
                 dx_model_mse += dx_mse.item() * inputs.size(0)
                 dx_model_predictions.extend(outputs.cpu().numpy())
-
-            # Update the progress bar
             progress_bar.set_postfix()
             
     # Store the predictions from the current model in the ensemble
@@ -254,8 +228,7 @@ for model_index, model in enumerate(trained_models):
     model_mses.append(model_mse)
     hc_model_mses.append(hc_model_mse)
     dx_model_mses.append(dx_model_mse)
-    
-    # print model summary metrics:            
+              
     print('- - - - - - - - - - - - - - - - - - - - - - - - - - - - - -')
     print(f'Model {model_index + 1} MAE: {model_loss:.4f} | MSE: {model_mse:.4f}')
     print(f'Model {model_index + 1} HC MAE: {hc_model_loss:.4f} | HC MSE: {hc_model_mse:.4f}')
@@ -305,17 +278,11 @@ device_name = str(torch.device('cuda' if torch.cuda.is_available() else 'cpu'))
 
 # Create a DataFrame to store the predictions
 predictions_df = pd.concat(ensemble_predictions)
-
-# Create the DataFrame by concatenating the list elements and use keys parameter
 predictions_df = pd.concat(ensemble_predictions, axis=1, keys=[f'{run_id}_{i}' for i in range(len(ensemble_predictions))])
 predictions_df[f'{run_id}_Avg'] = predictions_df.mean(axis=1)
 predictions_df.to_csv(f'/path/to/project/age_predictions/age_predictions_{run_id}.csv', index=False)
-
-# Filter the columns that contain "Unnamed:" or "path"
 cols_to_drop = test_covariates.filter(like='Unnamed:', axis=1).columns.tolist()
 cols_to_drop += test_covariates.filter(like='path', axis=1).columns.tolist()
-
-# Drop the filtered columns from the DataFrame
 test_covariates = test_covariates.drop(columns=cols_to_drop)
 test_covariates['Predicted_Age'] = predictions_df[f'{run_id}_Avg']
 test_covariates['PAD'] = test_covariates['Predicted_Age'] - test_covariates['Age']
@@ -323,9 +290,8 @@ test_covariates['PAD'] = test_covariates['Predicted_Age'] - test_covariates['Age
 # Save the new covariates with PAD
 test_covariates.to_csv('/path/to/project/analysis_covariates.csv', index=False)
 
-# Execute the logging script and pass the variables as arguments
+# Log results
 command = f"/path/to/project/model_logging_ensemble.py {model_name} {today} {training_time} {device_name} {data_normalized} {data_augmented} {max_grad_norm} {num_epochs} {lr} {batch_size} {optimizer_name} {sched_name} {ensemble_train_mse} {ensemble_train_mae} {final_ensemble_mse} {final_ensemble_loss} {ensemble_val_mae} {ensemble_val_mse} {run_id} {final_hc_ensemble_loss} {final_hc_ensemble_mse} {final_dx_ensemble_loss} {final_dx_ensemble_mse} {num_models}"
-
 exit_code = os.system(command)
 print('Model results logged.', flush=True)
 
